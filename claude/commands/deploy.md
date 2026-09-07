@@ -1,171 +1,127 @@
 ---
-description: Review PR feedback, resolve items, compound learnings, create PR, monitor build, merge, clean up
+description: Commit, PR, code review, fix P0/P1, merge, compound, reset workspace for next batch
 ---
 
 # Deploy
 
-End-to-end ship sequence: review → resolve → compound → PR → build check → merge → cleanup → summary.
+Ship sequence: commit → PR → review → fix P0/P1 → merge → compound → reset workspace.
+
+Run it start-to-finish without check-ins unless a step says STOP.
 
 ## Step 1: Pre-flight
 
 ```bash
 git branch --show-current
 git status --porcelain
-git fetch origin main --quiet 2>&1 && git log HEAD..origin/main --oneline
+git fetch origin main --quiet && git log HEAD..origin/main --oneline
 ```
 
-- Uncommitted changes → STOP, ask to commit first.
-- Behind main → warn, let user decide.
-- On main/master → STOP, must be on feature branch.
+- On `main`/`master` → STOP. Must be on a feature branch.
+- Behind main → rebase: `git rebase origin/main`. Resolve conflicts, continue.
+- Uncommitted changes → that's expected, Step 2 handles them.
 
-## Step 2: PR Review
+## Step 2: Commit + push + PR
 
-Run the `/pr-review-toolkit:review-pr` skill to get reviewer feedback on the current branch's changes.
+1. **CHANGELOG first** (blocking, per project CLAUDE.md). Add entries under `## [Unreleased]` in Added/Changed/Fixed with issue numbers.
+2. Commit everything: group logically, value-communicating messages.
+3. Push branch.
+4. Create PR if none exists — write the body with the Write tool to `tmp/gh-body.md`, then `gh pr create --body-file tmp/gh-body.md`. Extract issue numbers from the branch name (`feature/foo-123` → `#123`) and reference them.
 
-If an open PR already exists for this branch, review that. Otherwise review the diff against main.
+## Step 3: Code review
 
-## Step 3: Resolve ALL review items
+Run `/code-review` on the PR.
 
-Resolve every item the reviewers come back with. No skipping, no deferring.
+## Step 4: Fix P0 / P1 only
 
-- Fix each issue in the codebase
-- Commit fixes (group logically — one commit for lint/style, one for logic fixes, etc.)
-- If a review item is a false positive or doesn't apply, note why and move on
+- **P0 (bugs, breakage, security, data loss)** and **P1 (real correctness/quality issues)** → fix now.
+- **P2 and below** (nits, style opinions, speculative refactors) → do NOT fix. If any are worth doing later, file a GitHub issue quietly and move on.
+- False positives → note why in one line, skip.
 
-## Step 4: Compound Learnings
+Commit the fixes, push. If fixes were substantial, re-run `/code-review` once — not more.
 
-**MANDATORY. Do not skip. Do not defer to after merge.**
-
-Run `/workflows:compound` to document any problems solved during this work. The output goes into `docs/solutions/` and must be committed into this branch so the learnings ship with the code.
-
-After compound finishes:
-1. Stage and commit the new docs: `git add docs/solutions/ && git commit -m "docs: compound learnings from this PR"`
-2. Push the commit
-
-This ensures learnings are in the repo, in the PR, reviewable, and deployed — not just local state.
-
-## Step 4.5: Rebase onto main + CHANGELOG
-
-**Before touching CHANGELOG, always rebase onto main.** This prevents cascading merge conflicts when deploying multiple worktree PRs sequentially.
-
-```bash
-git fetch origin main --quiet
-git rebase origin/main
-```
-
-If rebase has conflicts, resolve them, then `git rebase --continue`.
-
-**Then** update CHANGELOG.md:
-1. Add entries under `## [Unreleased]` in the appropriate section (Added/Changed/Fixed)
-2. Include GitHub issue numbers
-3. Commit: `git add CHANGELOG.md && git commit -m "Update CHANGELOG"`
-
-This ordering (rebase → CHANGELOG → push) guarantees each CHANGELOG edit starts from the latest version of main.
-
-## Step 5: Create PR
-
-If no PR exists yet for this branch:
-
-1. Extract issue number(s) from branch name (e.g., `feature/foo-123` → `#123`)
-2. Push branch and create PR using `--body-file tmp/gh-body.md` (write body with Write tool first)
-
-If PR already exists, push the review-fix and compound commits.
-
-## Step 6: Monitor Vercel build
-
-Start `gh pr checks --watch` in the background, then use the Monitor tool to stream its output. This replaces sleep-based polling — do NOT use `sleep` or a loop.
+## Step 5: Monitor build
 
 ```bash
 gh pr checks --watch
 ```
 
-Run with `run_in_background: true`, then call Monitor on the returned task ID. Monitor fires on each stdout line and completes when the command exits (i.e., all checks reach a terminal state).
+Run with `run_in_background: true`, then use the Monitor tool on the returned task ID. Do NOT use `sleep` loops.
 
-Parse Monitor output to determine outcome:
-- Any line containing `fail` or `FAIL` → build failed
-- All checks show `pass` / `PASS` → build passed
-- If no Vercel-specific check appears → fall back: `gh pr checks` (single snapshot)
+- Any check fails → STOP. Show the error summary, say "Build failed. Fix and run `/deploy` again." Do not merge.
+- All pass → merge.
 
-### If build FAILED:
-- Fetch build logs: `gh pr checks --json name,state,link`
-- Show error summary
-- STOP — do not merge. Say: "Build failed. Fix and run `/deploy` again."
+## Step 6: Merge
 
-### If build PASSED:
-- Continue to merge.
+Detect worktree: `git rev-parse --git-dir` vs `git rev-parse --git-common-dir` — differ means worktree.
 
-## Step 7: Merge
-
-First, detect if you're in a worktree:
-
-```bash
-GIT_DIR=$(git rev-parse --git-dir)
-GIT_COMMON=$(git rev-parse --git-common-dir)
-# If these differ, you're in a worktree
-```
-
-**If in a worktree** — `gh pr merge` will fail because it tries to checkout main locally, but main is already checked out in the primary repo. Use the GitHub API directly:
+**In a worktree** (`gh pr merge` fails there — it tries to check out main locally):
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/{pr_number}/merge -f merge_method=squash
-# Then delete the remote branch:
 gh api repos/{owner}/{repo}/git/refs/heads/{branch_name} -X DELETE
 ```
 
-**If NOT in a worktree** — use the standard command:
+**Not in a worktree:**
 
 ```bash
 gh pr merge --squash --delete-branch
 ```
 
-Use `--squash` by default. If the branch has meaningful individual commits the user wants preserved, use `--merge` instead — but squash is the default.
+Squash is the default.
 
-## Step 8: Post-merge cleanup
+## Step 7: Compound (after merge, if applicable)
 
-### Close GitHub Issues
-1. Extract issue number(s) from branch name
-2. For each:
-   ```bash
-   gh issue close <number> --comment "Shipped via PR #<pr-number>"
-   ```
-3. No issue number in branch → skip silently.
+Run `/compound-engineering:ce-compound` **only if this work produced a durable learning** — a non-obvious bug root cause, a workflow gotcha, a pattern worth reusing. Routine feature work with no surprises → skip it and say so in the summary.
 
-### Worktree cleanup
-1. Check if in worktree: compare `git rev-parse --git-common-dir` vs `--git-dir`
-2. If in worktree, use the `ExitWorktree` tool to leave and clean up. This is the correct way — do NOT try to `cd` out and `git worktree remove` manually from inside the worktree.
-3. Not in worktree → skip.
+If it produces docs: commit them on latest main and push. If the push is rejected by branch protection, open a tiny `docs/compound-<topic>` PR and auto-merge it (`gh pr merge --squash --auto --delete-branch`).
 
-## Step 9: Marketing Coverage Check
+## Step 8: Close issues
 
-Run the `marketing-check` agent via the Task tool to audit whether recently shipped features are represented on the marketing site.
+Extract issue number(s) from the branch name:
 
-- Present the gap report to the user
-- If gaps found, ask whether to address now or create GitHub issues for later
-- If no gaps, note it in the summary and move on
+```bash
+gh issue close <number> --comment "Shipped via PR #<pr-number>"
+```
 
-This step is non-blocking — a failed or skipped marketing check should not prevent the deploy from completing.
+No issue number → skip silently.
 
-## Step 10: Summary
+## Step 9: Reset workspace for next batch
 
-**This is the LAST thing that happens. Nothing comes after this.**
+**The only goal is: be on latest main, ready for the next branch. Nothing more.**
+
+Never delete anything. No `git clean`, no `rm`, no discarding untracked or uncommitted work. Leftover files stay exactly where they are.
+
+1. **In a worktree** → use the `ExitWorktree` tool. Do not `cd` out and `git worktree remove` manually.
+2. `git checkout main && git pull origin main`
+3. Prune merged branches: `git fetch --prune && git branch --merged main | grep -vE '^\*|main|master' | xargs -r git branch -d`
+4. If untracked/uncommitted files exist but don't block the checkout/pull → leave them alone, just list them in the summary.
+5. If something genuinely blocks the checkout or pull → `git stash push -u -m "deploy-<branch>"`, then report the stash name so the user can pop it. Stash, never discard.
+
+## Step 10: Marketing check (silent, non-blocking)
+
+Run the `marketing-check` agent via the Agent tool in the background.
+
+- If it finds gaps → file GitHub issues for them. Do not present a report, do not ask the user anything, do not change any shipped work.
+- One line in the summary: `Marketing: 2 issues filed` or `Marketing: no gaps`.
+- Failure or timeout here never blocks or fails the deploy.
+
+## Step 11: Summary
+
+**Last thing. Nothing after this.**
 
 ```
 Ship complete ✓
   PR: #<number> merged (squash)
+  Review: 3 P0/P1 fixed, 2 P2 filed as issues
   Build: passed
   Issue: #123 closed
-  Branch: feature/foo-123 deleted
-  Worktree: cleaned up
-  Compound: docs/solutions/<path> committed
-  Marketing: X gaps found (or "no gaps")
+  Compound: docs/solutions/<path> (or "skipped — no durable learning")
+  Workspace: on main @ <sha>, clean
+  Marketing: no gaps
 ```
 
 Omit lines that don't apply.
 
----
+Then prompt once:
 
-**Context reset check** — after the summary, always prompt:
-
-> "Deploy complete. This is a good point to `/clear` context before starting the next task — especially if this session has been running a while or covered multiple topics. Want to clear now?"
-
-Do not skip this prompt. It's the natural checkpoint.
+> "Deploy complete, workspace is clean and on latest main. Good point to `/clear` before the next batch."
