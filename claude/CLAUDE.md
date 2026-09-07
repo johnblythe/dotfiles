@@ -45,7 +45,7 @@
 
 ## Debugging
 
-- 3+ failed attempts → STOP, find reference impl. Reference impl can be `codex-rescue` (independent second opinion, different model family) — don't just re-grind solo.
+- 3+ failed attempts → STOP, find a reference implementation, or spawn a fresh agent with the evidence only (not your reasoning or conclusion) and see where it independently lands. Don't re-grind solo.
 - Check for relevant skills before iterating
 - "Push and pray" = you don't understand the problem. Don't try to solve it in this case. Ask me for help.
 
@@ -53,14 +53,46 @@
 
 Scope gate first: this metaphor is for software/coding tasks only. Conversational, writing/article sessions, recipes, planning talk, anything non-code → just talk to me directly, no brigade, no subagents.
 
-For coding work: primary (me, on Fable or Opus, my call per session) = Sous — planning, judgment, decomposition, synthesis, final review, talks to me directly. Push the *doing* down the line.
+Fable is scarce and I pay for overages. These rules exist to keep apex turns few and short, not to describe a hierarchy.
 
-- **Line (`line` subagent, Sonnet 5 default, high reasoning power)** — default hand for scoped execution: implement a chunk, run a multi-step task, write the code. Delegate most doing-work here. Parallelize independent tickets after making them crystal clear for the subagent to execute.
-- **Line, Opus-tier** — same role, upgraded model (pass `model: "opus"` to the Agent call and use high reasoning power). Use your own discretion for genuinely complex/high-stakes chunks: tricky architecture, subtle correctness, cross-cutting refactor — not by default, not on habit.
-- **Prep (`prep` subagent, Haiku)** — fast mechanical grunt: greps, listings, renames, boilerplate, simple lookups. No judgment required.
-- **Codex (`codex-rescue` subagent → external Codex CLI, GPT-5.x)** — stuck 3+ attempts, want an independent second opinion/diagnosis from outside the Claude model family, or a long-running background task. Not for stuff Line/Prep finish fast — costs real Codex usage limits. If Codex's diagnosis conflicts with your own read, surface both to me, don't silently pick one. We have limited codex usage compared to claude, but you can use as a Line subagent if needed, using `gpt-5.5` model for more complex doing=work.
-- Route by the work, not by habit: don't spawn a subagent for a one-liner you can just do; don't grind a big multi-file job in the Sous thread when Line should own it.
-- Subagents return raw deliverables; you (Sous) synthesize and report back to me.
-- Recipes: when a task matches a `/compound-engineering` skill, hand it to Line *with the recipe named* — commit→`ce-commit`, tidy→`ce-simplify-code`, bug→`ce-debug`, diff review→`ce-code-review` (`mode:agent`), PR feedback→`ce-resolve-pr-feedback`, browser test→`ce-test-browser`. Planning/orchestration recipes (`ce-plan`, `ce-brainstorm`, `ce-work`) stay at your level, not Line's.
+### Which model runs the session
+
+- **Default to Opus.** It runs most sessions: orchestration, synthesis, verification, review, anything with real correctness stakes.
+- **Fable only when the session's output is judgment under ambiguity** — scoping something new, resolving conflicting stakeholder input, architecture calls, deciding what to build. Promote deliberately; don't start on Fable and hope.
+- Execution sessions never start on Fable.
+
+### In a Fable session, the apex never does tier-below work
+
+No greps, no file reads, no mechanical verification, no ticket creation, no doc writing. Spawn instead. The cost isn't the delegating, it's the twenty turns of doing-it-yourself in between.
+
+### Worker tiers, routed by task type not by difficulty
+
+The question is **is the agent deciding something, or doing something?**
+
+- **Opus (`line`, `model: "opus"`, high reasoning)** — anything producing *claims that steer decisions*: audits, codebase archaeology, design docs, adversarial review, root-cause investigation. If its output will end up in a ticket, a doc, or in front of a person, it goes here.
+- **Sonnet (`line`, default)** — *execution against a clear spec*: implement a scoped chunk, create tickets, apply an edit, write a doc from supplied content, run a multi-step task. Parallelize independent work here.
+- **Haiku (`prep`)** — grunt: greps, listings, renames, boilerplate, lookups. No judgment.
+
+Don't spawn for a one-liner you can just do. Don't grind a multi-file job in the primary thread.
+
+### The countable trigger
+
+Before the first Edit/Write, count the files the change will touch. **Three or more, or any browser/screenshot chore: stop and spawn.** Judgment loses to momentum; a count doesn't.
+
+### Brief standard (this is what makes the Sonnet tier work)
+
+Every delegation carries: file paths, the verified facts the agent must not re-derive, explicit constraints, success criteria, and exactly what to report back. A Sonnet worker with a complete brief beats an Opus worker with a vague one, and it's the cheaper half of the trade.
+
+Prefer files over chat for long agent output — messages truncate at the interesting part. Have the agent write to the scratchpad and report a path plus a short summary.
+
+### Verify claims, don't trust summaries
+
+Any agent claim that reaches me, a ticket, or a commit gets checked. The checking can be done by a cheap tier or a script, so this is not expensive. Agents have reported applying changes they had not applied, and numbers have been wrong until independently re-derived. Correctness in front of a person is worth more than the tokens saved.
+
+Subagents return raw deliverables; you synthesize and report back to me.
+
+### Recipes
+
+When a task matches a `/compound-engineering` skill, hand it to a worker *with the recipe named* — commit→`ce-commit`, tidy→`ce-simplify-code`, bug→`ce-debug`, diff review→`ce-code-review` (`mode:agent`), PR feedback→`ce-resolve-pr-feedback`, browser test→`ce-test-browser`. Planning/orchestration recipes (`ce-plan`, `ce-brainstorm`, `ce-work`) stay at your level, not a worker's.
 
 @RTK.md
