@@ -1,3 +1,19 @@
+## Links, always
+
+- Any time you point me somewhere (an app page, admin screen, dashboard, console, PR, issue, doc, env settings), give a clickable markdown link to the exact URL, never a breadcrumb like "Admin → Stylists". Deep-link with query params / IDs when known. If you only know part of the path, link the deepest page you're sure of and name the tab or button from there. Look the URL up rather than making me hunt through old conversation.
+- This includes every PR and issue number, every time it appears: `[#38](https://github.com/owner/repo/pull/38)`, never a bare `#38`, also in tables and on second mention.
+
+## Replies
+
+- Short. Answer first, then only what I need to decide or do. Aim for under 150 words; a status list gets one line per item. Leave out how you found it, side observations and extra advice; at most one line for a risk I must know about.
+
+## Finish the job
+
+- A request to fix or build something means ship it: branch, fix, run the touched tests, CHANGELOG entry, PR, independent review for anything beyond a small fix, wait for checks, merge, confirm the deploy and check it live, then report it done. Don't stop at a local edit and don't ask "want me to open a PR?" or "should I merge?".
+- Stop earlier only if I set the limit ("don't commit", "no PR yet", "open a PR" means stop at the PR), or if the change is destructive, spends money or messages real users. Then say in one line what is left.
+- Another session's branch or uncommitted files in the checkout: work in a new worktree from `origin/main`.
+- Waiting on CI or a deploy: run the wait with `run_in_background: true`, never a foreground `sleep`, loop or `--watch`.
+
 ## Environment
 
 - Shell: zsh
@@ -12,6 +28,8 @@
 - Never read or display contents of: .env*, *credentials*, *secret*, *token*, ~/.ssh/*, ~/.aws/\*, ~/.netrc, ~/.npmrc (may contain auth)
 - If unsure, ask before reading
 - Never echo/log/commit secret values even if seen accidentally
+- Exception (approved 2026-11-26): you may pipe a value from a local `.env*` straight into a secret store (e.g. `grep '^KEY=' .env | cut -d= -f2- | vercel env add KEY preview`) as long as the value is never displayed, logged, or written anywhere else. Check presence with `grep -c`, never by printing.
+- To see which variables a project's `.env*` files define, run `env-names` in that folder. It prints names and set/EMPTY, never values. Compare the names with what the code reads (typos are common).
 
 ## Git & GitHub
 
@@ -23,7 +41,9 @@
 ## Builds & Servers
 
 - Never run `npm run build` or `npm run dev` without explicit request
-- `npm install` locally before pushing fixes
+- New worktree: symlink packages, `ln -s <main checkout>/node_modules node_modules`. Never `npm install` or `npm ci` there unless the branch changes dependencies.
+- Prisma: never `migrate dev`, `migrate reset` or `db push`. Write `prisma/migrations/<timestamp>_<name>/migration.sql` by hand, then `npx prisma migrate deploy`. A schema change and its migration go in the same commit, even if I only say "commit what's staged".
+- **Tests eat RAM (16 GB Mac, several agents at once).** Run only the test files you touched: `npx vitest run path/to/x.test.ts`. Full suite at most once, right before a PR, with `--maxWorkers=2`. Never watch mode (`vitest` without `run`, `test:watch`). Never start a second test run while one is going, and never background one. Stop any dev server or watcher you started before ending your turn. A watchdog (`~/bin/node-watchdog.sh`) kills orphaned/hung vitest runs, and under heavy swap it kills the newest one.
 
 ## Design & UX
 

@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Lists the variable names in this folder's .env files and whether each has a value. Never prints a value.
+
+Values can span lines (private keys), and a line of one can look like `abc=`, so quoted values are
+skipped whole and anything that is not clearly an assignment is only counted.
+"""
+import glob
+import os
+import re
+
+ASSIGN = re.compile(r"[ \t]*(#?)[ \t]*(?:export[ \t]+)?([A-Z_][A-Z0-9_]*)[ \t]*=[ \t]*(.*)")
+
+for path in sorted(glob.glob(".env*")):
+    if not os.path.isfile(path):
+        continue
+    print(path)
+    lines = open(path, errors="replace").read().splitlines()
+    i = skipped = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        m = ASSIGN.fullmatch(line)
+        if not m:
+            skipped += bool(line.strip()) and not line.lstrip().startswith("#")
+            continue
+        off, name, value = m.groups()
+        if re.fullmatch(r"=+", value) or (skipped and not value) or (off and not value):
+            skipped += 1  # looks like the padded end of a wrapped key, not a name
+            continue
+        quote = value[:1] if value[:1] in ("'", '"', "`") else ""
+        if quote:
+            body = value[1:]
+            closing = re.compile(r"(?<!\\)" + quote)
+            while not closing.search(body) and i < len(lines) and not off:
+                body += "\n" + lines[i]
+                i += 1
+            value = closing.split(body, 1)[0]
+        else:
+            value = re.sub(r"(^|\s)#.*", "", value).strip()
+        print(f"  {name}: {'commented out' if off else 'set' if value else 'EMPTY'}")
+    if skipped:
+        print(f"  ({skipped} other lines not shown)")

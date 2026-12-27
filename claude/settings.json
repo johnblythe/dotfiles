@@ -80,11 +80,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ~/.claude/hooks/check-prisma-migrations.sh"
-          },
-          {
-            "type": "command",
-            "command": "bash ~/.claude/hooks/check-changelog.sh"
+            "command": "test ! -f ~/.claude/hooks/guard-bash.py || python3 ~/.claude/hooks/guard-bash.py",
+            "timeout": 10
           }
         ]
       }
