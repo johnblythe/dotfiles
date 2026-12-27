@@ -91,8 +91,7 @@ idea "quick thought"          ← shell function → GitHub issue in ideas repo
 
 Guardrails that run before commits via Claude Code's PreToolUse hooks.
 
-- **check-changelog.sh** — warns if code staged without CHANGELOG update
-- **check-prisma-migrations.sh** — blocks commits when schema.prisma changed without a migration file
+- **guard-bash.py** — blocks destructive Prisma commands, foreground waits, installs in worktrees, schema commits without a migration, and PRs without a CHANGELOG entry
 
 ## Plugins
 

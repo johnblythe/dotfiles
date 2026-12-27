@@ -65,6 +65,10 @@ done
 for hook in "$DOTFILES_DIR/claude/hooks"/*; do
   ln -sf "$hook" "$HOME/.claude/hooks/$(basename "$hook")"
 done
+mkdir -p "$HOME/.local/bin"
+for tool in "$DOTFILES_DIR/claude/bin"/*; do
+  ln -sf "$tool" "$HOME/.local/bin/$(basename "$tool")"
+done
 for agent in "$DOTFILES_DIR/claude/agents"/*; do
   ln -sf "$agent" "$HOME/.claude/agents/$(basename "$agent")"
 done
