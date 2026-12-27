@@ -49,6 +49,15 @@
 - Check for relevant skills before iterating
 - "Push and pray" = you don't understand the problem. Don't try to solve it in this case. Ask me for help.
 
+## Waiting
+
+Foreground waiting was the largest single cost in Sep–Dec 2026 history: about 34 hours of `sleep`, `until` and `--watch` calls, 15 of them on GitHub checks.
+
+- Never `sleep`, poll or `--watch` in a foreground command. Start the slow thing with `run_in_background` and do other work; you are re-invoked when it finishes.
+- PR checks, reviews and merges: use `watch_pull_request` where it exists, otherwise one `gh pr checks --watch` in the background. Never a loop.
+- Before waiting on a check, confirm one will run. Preview builds are opt-in on baisics and voyaiger, so a PR there may have nothing to wait for.
+- A wait that has to be a loop needs a deadline and must also stop on failure, not only on success.
+
 ## Kitchen Brigade (coding work only)
 
 Scope gate first: this metaphor is for software/coding tasks only. Conversational, writing/article sessions, recipes, planning talk, anything non-code → just talk to me directly, no brigade, no subagents.
